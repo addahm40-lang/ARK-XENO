@@ -34,14 +34,14 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
 
-      - name: Prepare artifact with safe filename
+      - name: Package simulator app as ZIP
         run: |
           mkdir -p artifacts
-          ditto "build/Build/Products/Debug-iphonesimulator/ARK : XENO.app" "artifacts/ARKXENO.app"
+          ditto -c -k --sequesterRsrc --keepParent "build/Build/Products/Debug-iphonesimulator/ARK : XENO.app" "artifacts/ARKXENO-Simulator.zip"
 
       - name: Upload simulator app
         uses: actions/upload-artifact@v4
         with:
           name: ARK-XENO-Simulator
-          path: artifacts/ARKXENO.app
+          path: artifacts/ARKXENO-Simulator.zip
           if-no-files-found: error
