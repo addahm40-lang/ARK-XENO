@@ -1,0 +1,43 @@
+name: ARK XENO iOS Device Compile Check
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-device:
+    runs-on: macos-26-intel
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build generic iOS device target (unsigned)
+        run: |
+          xcodebuild \
+            -project ARKXENO.xcodeproj \
+            -scheme ARKXENO \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -configuration Debug \
+            -derivedDataPath build-device \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package unsigned device app for inspection
+        run: |
+          mkdir -p artifacts
+          ditto -c -k --sequesterRsrc --keepParent \
+            "build-device/Build/Products/Debug-iphoneos/ARK : XENO.app" \
+            "artifacts/ARKXENO-Unsigned-iOS-Device-App.zip"
+
+      - name: Upload unsigned device build
+        uses: actions/upload-artifact@v4
+        with:
+          name: ARK-XENO-Unsigned-iOS-Device-App
+          path: artifacts/ARKXENO-Unsigned-iOS-Device-App.zip
+          if-no-files-found: error
