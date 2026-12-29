@@ -1,0 +1,21 @@
+name: ARKXENO
+options:
+  bundleIdPrefix: app.arkxeno
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  ARKXENO:
+    type: application
+    platform: iOS
+    sources:
+      - ARKCompanion
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.arkxeno.companion
+        PRODUCT_NAME: "ARK : XENO"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_KEY_CFBundleDisplayName: "ARK : XENO"
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        GENERATE_INFOPLIST_FILE: YES
+        IPHONEOS_DEPLOYMENT_TARGET: "16.0"
