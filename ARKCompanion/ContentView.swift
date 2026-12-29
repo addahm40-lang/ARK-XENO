@@ -39,6 +39,18 @@ private struct TriggerShare: Codable {
     var note = "This key selects a profile already saved privately on this device. It does not contain server credentials."
 }
 
+private struct CompanionSavedState: Codable {
+    var materials: [String: String] = [:]
+    var fov = 90.0
+    var hour = 12.0
+    var crosshair = "Plus"
+    var crosshairColor = "ARK Green"
+    var menuScale = 1.0
+    var openerSize = 54.0
+    var backgroundDim = 0.35
+    var savedCreatureNotes: [String] = []
+}
+
 private enum LocalCrypto {
     private static let keyTag = "app.arkxeno.profile-key.v1"
     private static func key() throws -> SymmetricKey {
@@ -85,6 +97,7 @@ struct ContentView: View {
     @State private var activeTriggerKey: String? = nil
     @State private var status = ""
     private let savedProfilesStorageKey = "app.arkxeno.private-profiles.v1"
+    private let companionStorageKey = "app.arkxeno.companion-state.v1"
     @State private var shareItem: ShareItem?
     @State private var importedText = ""
     @State private var showImporter = false
@@ -137,7 +150,16 @@ struct ContentView: View {
             }.padding(.horizontal, 15).padding(.top, 8)
         }
         .preferredColorScheme(.dark)
-        .onAppear { loadPrivateProfiles() }
+        .onAppear { loadPrivateProfiles(); loadCompanionData() }
+        .onChange(of: materials) { _ in saveCompanionData() }
+        .onChange(of: fov) { _ in saveCompanionData() }
+        .onChange(of: hour) { _ in saveCompanionData() }
+        .onChange(of: crosshair) { _ in saveCompanionData() }
+        .onChange(of: crosshairColor) { _ in saveCompanionData() }
+        .onChange(of: menuScale) { _ in saveCompanionData() }
+        .onChange(of: openerSize) { _ in saveCompanionData() }
+        .onChange(of: backgroundDim) { _ in saveCompanionData() }
+        .onChange(of: savedCreatureNotes) { _ in saveCompanionData() }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.json, .plainText]) { result in
             do {
                 let url = try result.get()
@@ -286,9 +308,47 @@ struct ContentView: View {
             field("CREATURE NAME", text: $creatureName, placeholder: "e.g. Rex")
             field("LEVEL", text: $creatureLevel, placeholder: "Observed level", numeric: true)
             VStack(alignment: .leading, spacing: 5) { Text("NOTES").font(.caption2.bold()).foregroundStyle(.white.opacity(0.65)); TextEditor(text: $creatureNotes).frame(minHeight: 95).scrollContentBackground(.hidden).padding(7).background(.black.opacity(0.25)).clipShape(RoundedRectangle(cornerRadius: 9)) }
-            Button("Save creature note") { guard !creatureName.isEmpty else { status = "Enter a creature name."; return }; savedCreatureNotes.insert("\(creatureName) • Lvl \(creatureLevel.isEmpty ? "?" : creatureLevel)\n\(creatureNotes)", at: 0); creatureName = ""; creatureLevel = ""; creatureNotes = ""; status = "Note saved in this session." }.buttonStyle(XenoButton(primary: true))
+            Button("Save creature note") { guard !creatureName.isEmpty else { status = "Enter a creature name."; return }; savedCreatureNotes.insert("\(creatureName) • Lvl \(creatureLevel.isEmpty ? "?" : creatureLevel)\n\(creatureNotes)", at: 0); creatureName = ""; creatureLevel = ""; creatureNotes = ""; status = "Creature note saved on this device." }.buttonStyle(XenoButton(primary: true))
             ForEach(savedCreatureNotes, id: \.self) { note in Text(note).font(.caption).frame(maxWidth: .infinity, alignment: .leading).padding(10).background(.white.opacity(0.07)).clipShape(RoundedRectangle(cornerRadius: 9)) }
             statusLine
+        }
+    }
+
+    private func loadCompanionData() {
+        guard let data = UserDefaults.standard.data(forKey: companionStorageKey) else { return }
+        do {
+            let saved = try JSONDecoder().decode(CompanionSavedState.self, from: data)
+            materials = saved.materials
+            fov = saved.fov
+            hour = saved.hour
+            crosshair = saved.crosshair
+            crosshairColor = saved.crosshairColor
+            menuScale = saved.menuScale
+            openerSize = saved.openerSize
+            backgroundDim = saved.backgroundDim
+            savedCreatureNotes = saved.savedCreatureNotes
+        } catch {
+            status = "Saved companion settings could not be loaded."
+        }
+    }
+
+    private func saveCompanionData() {
+        let saved = CompanionSavedState(
+            materials: materials,
+            fov: fov,
+            hour: hour,
+            crosshair: crosshair,
+            crosshairColor: crosshairColor,
+            menuScale: menuScale,
+            openerSize: openerSize,
+            backgroundDim: backgroundDim,
+            savedCreatureNotes: savedCreatureNotes
+        )
+        do {
+            let data = try JSONEncoder().encode(saved)
+            UserDefaults.standard.set(data, forKey: companionStorageKey)
+        } catch {
+            status = "Could not save companion settings on this device."
         }
     }
 
