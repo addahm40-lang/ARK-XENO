@@ -21,9 +21,22 @@ private struct ServerProfile: Codable {
     var password: String
 }
 
-private struct EncryptedEnvelope: Codable {
-    var format = "ark-xeno-encrypted-profile-v1"
-    var sealed: String
+// Stored records contain only an encrypted server payload. The whole index is
+// encrypted before it is written to UserDefaults.
+private struct StoredServerProfile: Codable, Identifiable {
+    var id: UUID = UUID()
+    var triggerKey: String
+    var displayName: String
+    var sealedDetails: String
+    var createdAt: Date = Date()
+}
+
+// This is the ONLY data put into a shareable JSON file.
+// It intentionally contains no server name, address, port, or password.
+private struct TriggerShare: Codable {
+    var format = "ark-xeno-trigger-v1"
+    var triggerKey: String
+    var note = "This key selects a profile already saved privately on this device. It does not contain server credentials."
 }
 
 private enum LocalCrypto {
@@ -67,7 +80,11 @@ struct ContentView: View {
     @State private var port = "7777"
     @State private var password = ""
     @State private var profileText = ""
+    @State private var triggerKeyInput = ""
+    @State private var savedProfiles: [StoredServerProfile] = []
+    @State private var activeTriggerKey: String? = nil
     @State private var status = ""
+    private let savedProfilesStorageKey = "app.arkxeno.private-profiles.v1"
     @State private var shareItem: ShareItem?
     @State private var importedText = ""
     @State private var showImporter = false
@@ -120,9 +137,20 @@ struct ContentView: View {
             }.padding(.horizontal, 15).padding(.top, 8)
         }
         .preferredColorScheme(.dark)
+        .onAppear { loadPrivateProfiles() }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.json, .plainText]) { result in
-            do { let url = try result.get(); let access = url.startAccessingSecurityScopedResource(); defer { if access { url.stopAccessingSecurityScopedResource() } }; importedText = try String(contentsOf: url, encoding: .utf8); profileText = importedText; status = "File loaded. Tap Validate & Open." }
-            catch { status = "Could not read file: \(error.localizedDescription)" }
+            do {
+                let url = try result.get()
+                let access = url.startAccessingSecurityScopedResource()
+                defer { if access { url.stopAccessingSecurityScopedResource() } }
+                let text = try String(contentsOf: url, encoding: .utf8)
+                profileText = text
+                let trigger = try JSONDecoder().decode(TriggerShare.self, from: Data(text.utf8))
+                triggerKeyInput = trigger.triggerKey
+                activateTriggerKey(trigger.triggerKey)
+            } catch {
+                status = "Could not import this trigger JSON: \(error.localizedDescription)"
+            }
         }
         .sheet(item: $shareItem) { item in ActivityView(activityItems: [item.url]) }
     }
@@ -141,25 +169,72 @@ struct ContentView: View {
 
     private var serverPanel: some View {
         card {
-            heading("01 / Server Join")
-            Text("Import an ARK XENO encrypted profile. This validates and opens the companion session only; it does not join a game server.").font(.caption).foregroundStyle(.white.opacity(0.68))
-            Button { showImporter = true } label: { Label("Choose JSON profile", systemImage: "doc.badge.plus") }.buttonStyle(XenoButton(primary: false))
-            TextEditor(text: $profileText).frame(minHeight: 145).scrollContentBackground(.hidden).padding(8).background(.black.opacity(0.28)).clipShape(RoundedRectangle(cornerRadius: 10))
-            Button("Validate & Open Companion") { validateProfile() }.buttonStyle(XenoButton(primary: true))
+            heading("01 / Private Server Trigger")
+            Text("Enter a trigger key or import a trigger JSON. The key contains no server credentials and only selects a profile already saved privately on this device.")
+                .font(.caption).foregroundStyle(.white.opacity(0.68))
+            Button { showImporter = true } label: {
+                Label("Import trigger JSON", systemImage: "doc.badge.plus")
+            }.buttonStyle(XenoButton(primary: false))
+            field("TRIGGER KEY", text: $triggerKeyInput, placeholder: "XENO-…")
+            Button("Activate trigger key") { activateTriggerKey() }
+                .buttonStyle(XenoButton(primary: true))
+
+            if let active = savedProfiles.first(where: { $0.triggerKey == activeTriggerKey }) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("SELECTED PRIVATE PROFILE").font(.caption2.bold()).foregroundStyle(accent)
+                    Text(active.displayName).font(.headline)
+                    Text(active.triggerKey).font(.caption.monospaced()).foregroundStyle(.white.opacity(0.6))
+                    Text("Server address and password remain encrypted locally.")
+                        .font(.caption2).foregroundStyle(.white.opacity(0.6))
+                }.padding(11).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.white.opacity(0.06)).clipShape(RoundedRectangle(cornerRadius: 10))
+                Button("Prepare connection") { prepareConnection() }
+                    .buttonStyle(XenoButton(primary: true))
+            }
+
+            if !savedProfiles.isEmpty {
+                heading("Saved on this device")
+                ForEach(savedProfiles) { record in
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(record.displayName).font(.subheadline.bold())
+                            Text(record.triggerKey).font(.caption2.monospaced()).foregroundStyle(.white.opacity(0.55))
+                        }
+                        Spacer()
+                        Button("Select") { activateTriggerKey(record.triggerKey) }
+                            .font(.caption.bold()).foregroundStyle(accent)
+                    }.padding(.vertical, 4)
+                }
+            }
+
+            Text("Important: sharing the trigger JSON does not share or reveal the IP, port, server name, or password. Another phone must already have its own matching private profile saved.")
+                .font(.caption2).foregroundStyle(.white.opacity(0.62))
+            Text("Direct ARK Mobile multiplayer joining is not implemented in this build. Prepare connection checks the local profile only; it does not connect to a game server.")
+                .font(.caption2).foregroundStyle(.orange)
             statusLine
         }
     }
 
     private var builderPanel: some View {
         card {
-            heading("02 / Encrypted JSON Builder")
-            field("PROFILE NAME", text: $serverName, placeholder: "My server")
-            field("HOST / IP", text: $host, placeholder: "Server host", secure: false)
-            field("PORT", text: $port, placeholder: "7777", numeric: true)
-            field("SERVER PASSWORD", text: $password, placeholder: "Optional", secure: true)
-            Button("Create encrypted profile") { createProfile() }.buttonStyle(XenoButton(primary: true))
-            Button("Export profile.json") { exportText(profileText, name: "ARK-XENO-profile.json") }.buttonStyle(XenoButton(primary: false)).disabled(profileText.isEmpty)
-            Text("Encryption uses AES-256-GCM with a random device-only key stored in iOS Keychain. Profiles made on this device cannot be decrypted on another device. Keep backups of your original server details.").font(.caption2).foregroundStyle(.white.opacity(0.62))
+            heading("02 / Private Server Profile Builder")
+            Text("Server details are encrypted with AES-GCM and stored locally. The exported trigger JSON contains only a random profile key.")
+                .font(.caption).foregroundStyle(.white.opacity(0.68))
+            field("PRIVATE SERVER NAME", text: $serverName, placeholder: "My server")
+            field("PRIVATE HOST / IP", text: $host, placeholder: "Server host", secure: false)
+            field("PRIVATE PORT", text: $port, placeholder: "7777", numeric: true)
+            field("PRIVATE SERVER PASSWORD", text: $password, placeholder: "Server password", secure: true)
+            Button("Save privately + create trigger key") { savePrivateProfile() }
+                .buttonStyle(XenoButton(primary: true))
+            Button("Export trigger JSON (no credentials)") { exportTriggerJSON() }
+                .buttonStyle(XenoButton(primary: false)).disabled(activeTriggerKey == nil)
+            Text("The trigger key is an identifier, not a password or server access token. It cannot provision credentials onto another device. Each device must have its own locally saved profile.")
+                .font(.caption2).foregroundStyle(.white.opacity(0.62))
+            if !profileText.isEmpty {
+                Text("SHAREABLE JSON PREVIEW").font(.caption2.bold()).foregroundStyle(accent)
+                TextEditor(text: $profileText).frame(minHeight: 95).scrollContentBackground(.hidden)
+                    .padding(7).background(.black.opacity(0.25)).clipShape(RoundedRectangle(cornerRadius: 9))
+            }
             statusLine
         }
     }
@@ -217,15 +292,99 @@ struct ContentView: View {
         }
     }
 
-    private func validateProfile() {
-        do { let envelope = try JSONDecoder().decode(EncryptedEnvelope.self, from: Data(profileText.utf8)); let _: ServerProfile = try LocalCrypto.open(ServerProfile.self, from: envelope.sealed); status = "Profile verified on this device. Companion tools are ready." }
-        catch { status = "Could not decrypt this profile on this device. It may be from another device or invalid." }
+    private func loadPrivateProfiles() {
+        guard let encryptedIndex = UserDefaults.standard.string(forKey: savedProfilesStorageKey) else { return }
+        do {
+            savedProfiles = try LocalCrypto.open([StoredServerProfile].self, from: encryptedIndex)
+        } catch {
+            status = "Saved private profiles could not be decrypted on this device."
+        }
     }
-    private func createProfile() {
-        guard !serverName.isEmpty, !host.isEmpty, let p = Int(port), (1...65535).contains(p) else { status = "Enter a profile name, host, and valid port."; return }
-        do { let profile = ServerProfile(name: serverName, host: host, port: p, password: password); let envelope = EncryptedEnvelope(sealed: try LocalCrypto.seal(profile)); let data = try JSONEncoder.pretty.encode(envelope); profileText = String(decoding: data, as: UTF8.self); status = "Encrypted profile created for this device." }
-        catch { status = "Encryption failed: \(error.localizedDescription)" }
+
+    private func savePrivateProfile() {
+        let cleanName = serverName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanName.isEmpty, !cleanHost.isEmpty, let validPort = Int(port), (1...65535).contains(validPort) else {
+            status = "Enter a server name, host, and valid port."
+            return
+        }
+
+        do {
+            let details = ServerProfile(name: cleanName, host: cleanHost, port: validPort, password: password)
+            let sealedDetails = try LocalCrypto.seal(details)
+            let key = "XENO-" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
+            let record = StoredServerProfile(triggerKey: key, displayName: cleanName, sealedDetails: sealedDetails)
+            let updatedProfiles = [record] + savedProfiles
+            let encryptedIndex = try LocalCrypto.seal(updatedProfiles)
+            UserDefaults.standard.set(encryptedIndex, forKey: savedProfilesStorageKey)
+            savedProfiles = updatedProfiles
+            activeTriggerKey = key
+            triggerKeyInput = key
+            let trigger = TriggerShare(triggerKey: key)
+            let json = try JSONEncoder.pretty.encode(trigger)
+            profileText = String(decoding: json, as: UTF8.self)
+            serverName = ""
+            host = ""
+            port = "7777"
+            password = ""
+            status = "Profile saved encrypted on this device. The JSON preview contains only its trigger key."
+        } catch {
+            status = "Could not save the private profile: \(error.localizedDescription)"
+        }
     }
+
+    private func activateTriggerKey(_ suppliedKey: String? = nil) {
+        let rawKey = suppliedKey ?? triggerKeyInput
+        let normalized = rawKey.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        triggerKeyInput = normalized
+
+        guard let match = savedProfiles.first(where: { $0.triggerKey == normalized }) else {
+            activeTriggerKey = nil
+            status = "No private profile with that trigger key is saved on this device. The key does not contain server credentials."
+            return
+        }
+
+        do {
+            let _: ServerProfile = try LocalCrypto.open(ServerProfile.self, from: match.sealedDetails)
+            activeTriggerKey = match.triggerKey
+            status = "Trigger matched. Private server profile selected locally."
+        } catch {
+            activeTriggerKey = nil
+            status = "The saved server details could not be decrypted on this device."
+        }
+    }
+
+    private func exportTriggerJSON() {
+        guard let key = activeTriggerKey,
+              savedProfiles.contains(where: { $0.triggerKey == key }) else {
+            status = "Select a saved private profile first."
+            return
+        }
+        do {
+            let json = try JSONEncoder.pretty.encode(TriggerShare(triggerKey: key))
+            let text = String(decoding: json, as: UTF8.self)
+            profileText = text
+            exportText(text, name: "ARK-XENO-trigger.json")
+            status = "Exported trigger JSON. It contains no server credentials."
+        } catch {
+            status = "Could not create trigger JSON: \(error.localizedDescription)"
+        }
+    }
+
+    private func prepareConnection() {
+        guard let key = activeTriggerKey,
+              let record = savedProfiles.first(where: { $0.triggerKey == key }) else {
+            status = "Activate a trigger key for a profile saved on this device first."
+            return
+        }
+        do {
+            let details = try LocalCrypto.open(ServerProfile.self, from: record.sealedDetails)
+            status = "Private profile ready: \(details.name) at \(details.host):\(details.port). This build does not contain an ARK Mobile game client or supported external join interface, so no game connection has been started."
+        } catch {
+            status = "Could not read the selected private profile."
+        }
+    }
+
     private func exportText(_ text: String, name: String) {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         do { try text.data(using: .utf8)?.write(to: url, options: .atomic); shareItem = ShareItem(url: url) }
