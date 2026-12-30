@@ -157,36 +157,53 @@ struct ContentView: View {
                     .ignoresSafeArea()
                     .onTapGesture { withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) { isARKMenuOpen = false } }
                     .zIndex(5)
-                arkOpenMenuPanel
-                    .padding(.trailing, 16)
-                    .padding(.bottom, max(openerSize + 28, 82))
-                    .scaleEffect(menuScale, anchor: .bottomTrailing)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .zIndex(6)
+
+                GeometryReader { proxy in
+                    if proxy.size.width < 520 {
+                        VStack(spacing: 12) {
+                            arkOpenMenuPanel
+                                .frame(maxWidth: 300)
+                            arkSideMenu
+                                .frame(maxWidth: 300)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding(.top, 62)
+                        .padding(.bottom, 18)
+                    } else {
+                        HStack(alignment: .center, spacing: 18) {
+                            arkSideMenu.frame(width: 220)
+                            Spacer(minLength: 12)
+                            arkOpenMenuPanel.frame(width: 290)
+                        }
+                        .padding(.horizontal, 24)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                }
+                .zIndex(6)
             }
 
             Button {
                 withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) { isARKMenuOpen.toggle() }
             } label: {
-                HStack(spacing: 7) {
-                    Image(systemName: isARKMenuOpen ? "xmark" : "gamecontroller.fill")
-                    if openerSize >= 58 { Text(isARKMenuOpen ? "CLOSE" : "ARK MENU").font(.system(size: 10, weight: .black)).tracking(0.5) }
+                HStack(spacing: 9) {
+                    Image(systemName: "triangle.fill")
+                        .font(.system(size: 14, weight: .black))
+                    Text(isARKMenuOpen ? "CLOSE MENU" : "ARK MENU")
+                        .font(.system(size: 13, weight: .black))
+                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .black))
                 }
-                .font(.system(size: 17, weight: .bold))
-                .foregroundStyle(.black)
-                .frame(width: openerSize, height: openerSize)
-                .background(accent.gradient)
-                .clipShape(Capsule())
-                .overlay(Capsule().stroke(.white.opacity(0.55), lineWidth: 1))
-                .shadow(color: .black.opacity(0.45), radius: 12, y: 5)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 16)
+                .frame(height: max(42, openerSize * 0.78))
+                .background(Color(red: 0.04, green: 0.10, blue: 0.19).opacity(0.96))
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.cyan.opacity(0.85), lineWidth: 1.5))
+                .shadow(color: .cyan.opacity(0.22), radius: 10, y: 3)
             }
             .buttonStyle(.plain)
-            .padding(.trailing, 18)
-            .padding(.bottom, 18)
-            .offset(dragOffset)
-            .gesture(DragGesture().onChanged { value in
-                dragOffset = CGSize(width: dragStartOffset.width + value.translation.width, height: dragStartOffset.height + value.translation.height)
-            }.onEnded { _ in dragStartOffset = dragOffset })
+            .padding(.trailing, 16)
+            .padding(.top, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             .zIndex(7)
         }
         .preferredColorScheme(.dark)
@@ -217,50 +234,107 @@ struct ContentView: View {
         .sheet(item: $shareItem) { item in ActivityView(activityItems: [item.url]) }
     }
 
+    private var arkSideMenu: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("ARK : XENO").font(.system(size: 22, weight: .black, design: .rounded)).foregroundStyle(.white)
+            Text("ARK COMPANION  •  PLAY · MANAGE · EXPLORE")
+                .font(.system(size: 8, weight: .black)).tracking(1).foregroundStyle(.cyan)
+                .fixedSize(horizontal: false, vertical: true)
+            sideMenuButton("PLAY", icon: "play.fill", destination: .server, highlighted: true)
+            sideMenuButton("SETTINGS", icon: "gearshape.fill", destination: .view)
+            sideMenuButton("MODS", icon: "puzzlepiece.fill", destination: .materials)
+            sideMenuButton("SERVERS", icon: "server.rack", destination: .server)
+            Button {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) { isARKMenuOpen = false }
+            } label: {
+                Label("EXIT", systemImage: "rectangle.portrait.and.arrow.right")
+                    .font(.system(size: 13, weight: .bold)).foregroundStyle(.white.opacity(0.82))
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(13)
+                    .background(.white.opacity(0.07)).clipShape(RoundedRectangle(cornerRadius: 9))
+            }.buttonStyle(.plain)
+            Text("Welcome to ARK : XENO!\nSurvive. Build. Conquer.")
+                .font(.caption2).foregroundStyle(.white.opacity(0.7)).padding(.top, 8)
+        }
+        .padding(13)
+        .background(Color(red: 0.025, green: 0.07, blue: 0.13).opacity(0.94))
+        .overlay(RoundedRectangle(cornerRadius: 15).stroke(Color.cyan.opacity(0.55), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 15))
+    }
+
+    private func sideMenuButton(_ title: String, icon: String, destination: XenoTab, highlighted: Bool = false) -> some View {
+        Button {
+            tab = destination
+            status = ""
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) { isARKMenuOpen = false }
+        } label: {
+            Label(title, systemImage: icon)
+                .font(.system(size: 13, weight: .black))
+                .foregroundStyle(highlighted ? .white : Color.cyan.opacity(0.9))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 13).padding(.horizontal, 12)
+                .background(highlighted ? Color.blue.opacity(0.72) : .white.opacity(0.07))
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(highlighted ? Color.cyan : .white.opacity(0.12), lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: 9))
+        }.buttonStyle(.plain)
+    }
+
     private var arkOpenMenuPanel: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("ARK : XENO").font(.headline.bold()).foregroundStyle(accent)
-                    Text("QUICK MENU").font(.system(size: 9, weight: .black)).tracking(1.5).foregroundStyle(.white.opacity(0.55))
-                }
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 9) {
+                Image(systemName: "triangle.fill").foregroundStyle(.cyan)
+                Text("ARK MENU").font(.system(size: 18, weight: .black))
                 Spacer()
                 Button { withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) { isARKMenuOpen = false } } label: {
-                    Image(systemName: "xmark.circle.fill").font(.title3).foregroundStyle(.white.opacity(0.7))
+                    Image(systemName: "xmark").font(.system(size: 16, weight: .black)).foregroundStyle(.white)
                 }.buttonStyle(.plain)
             }
-            Rectangle().fill(.white.opacity(0.12)).frame(height: 1)
-            quickMenuButton("Server & Join Profile", icon: "server.rack", destination: .server)
-            quickMenuButton("JSON Trigger Builder", icon: "curlybraces", destination: .builder)
-            quickMenuButton("Materials Planner", icon: "shippingbox.fill", destination: .materials)
-            quickMenuButton("View & Time Preview", icon: "scope", destination: .view)
-            quickMenuButton("Creature Notes", icon: "binoculars.fill", destination: .spyglass)
-            Text("Opens XENO companion screens only. It does not launch or control the ARK game.")
-                .font(.system(size: 10)).foregroundStyle(.white.opacity(0.55)).fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 2)
+            Rectangle().fill(.cyan.opacity(0.35)).frame(height: 1)
+            menuActionRow("Quick Join", subtitle: "Open your saved server profile", icon: "gamecontroller.fill", destination: .server)
+            menuActionRow("Servers", subtitle: "Server profile and join details", icon: "globe", destination: .server)
+            menuActionRow("Settings", subtitle: "Adjust your companion options", icon: "wrench.fill", destination: .view)
+            menuActionRow("Mods", subtitle: "Open your materials planner", icon: "cube.fill", destination: .materials)
+            menuActionRow("About", subtitle: "Companion info and creature notes", icon: "info.circle.fill", destination: .spyglass)
+            Rectangle().fill(.cyan.opacity(0.35)).frame(height: 1).padding(.top, 2)
+            HStack(spacing: 7) {
+                Circle().fill(.green).frame(width: 8, height: 8)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("ARK : XENO v2.0.26").font(.caption.bold()).foregroundStyle(.white)
+                    Text("Companion Ready").font(.caption2.bold()).foregroundStyle(.green)
+                }
+                Spacer()
+            }
+            HStack(spacing: 6) {
+                Label("Drag to move", systemImage: "arrow.up.left.and.arrow.down.right")
+                Spacer(minLength: 2)
+                Label("Resize in Settings", systemImage: "arrow.up.left.and.arrow.down.right")
+            }.font(.system(size: 8, weight: .semibold)).foregroundStyle(.white.opacity(0.58))
         }
-        .padding(14)
-        .frame(width: 252, alignment: .leading)
-        .background(Color(red: 0.07, green: 0.11, blue: 0.09).opacity(0.98))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(accent.opacity(0.55), lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .padding(13)
+        .background(Color(red: 0.025, green: 0.07, blue: 0.13).opacity(0.98))
+        .overlay(RoundedRectangle(cornerRadius: 15).stroke(Color.cyan.opacity(0.8), lineWidth: 1.4))
+        .clipShape(RoundedRectangle(cornerRadius: 15))
         .shadow(color: .black.opacity(0.5), radius: 18, y: 8)
     }
 
-    private func quickMenuButton(_ title: String, icon: String, destination: XenoTab) -> some View {
+    private func menuActionRow(_ title: String, subtitle: String, icon: String, destination: XenoTab) -> some View {
         Button {
             tab = destination
             status = ""
             withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) { isARKMenuOpen = false }
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: icon).font(.system(size: 14, weight: .semibold)).foregroundStyle(accent).frame(width: 20)
-                Text(title).font(.caption.bold()).foregroundStyle(.white)
+                Image(systemName: icon).font(.system(size: 19, weight: .bold)).foregroundStyle(.cyan).frame(width: 25)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
+                    Text(subtitle).font(.system(size: 9)).foregroundStyle(.white.opacity(0.68))
+                }
                 Spacer()
-                Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.4))
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(.cyan)
             }
-            .padding(.vertical, 9)
-            .contentShape(Rectangle())
+            .padding(10)
+            .background(Color.blue.opacity(0.16))
+            .overlay(RoundedRectangle(cornerRadius: 9).stroke(.cyan.opacity(0.22), lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 9))
         }.buttonStyle(.plain)
     }
 
