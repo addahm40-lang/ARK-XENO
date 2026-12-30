@@ -112,6 +112,7 @@ struct ContentView: View {
     @State private var creatureNotes = ""
     @State private var savedCreatureNotes: [String] = []
     @State private var dragOffset = CGSize.zero
+    @State private var dragStartOffset = CGSize.zero
     @State private var isARKMenuOpen = false
     @State private var openerSize = 54.0
     @State private var backgroundDim = 0.35
@@ -120,7 +121,7 @@ struct ContentView: View {
     private var accent: Color { Color(red: 0.70, green: 0.86, blue: 0.53) }
 
     var body: some View {
-        ZStack {
+        ZStack(alignment: .bottomTrailing) {
             LinearGradient(colors: [Color(red: 0.10, green: 0.18, blue: 0.13), .black], startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea()
             VStack(spacing: 12) {
                 header
@@ -149,6 +150,7 @@ struct ContentView: View {
                 Text("ARK : XENO • Companion only • No game modification")
                     .font(.system(size: 10, weight: .medium)).foregroundStyle(.white.opacity(0.55))
             }.padding(.horizontal, 15).padding(.top, 8)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             if isARKMenuOpen {
                 Color.black.opacity(backgroundDim)
@@ -182,7 +184,9 @@ struct ContentView: View {
             .padding(.trailing, 18)
             .padding(.bottom, 18)
             .offset(dragOffset)
-            .gesture(DragGesture().onChanged { value in dragOffset = value.translation }.onEnded { value in dragOffset = value.translation })
+            .gesture(DragGesture().onChanged { value in
+                dragOffset = CGSize(width: dragStartOffset.width + value.translation.width, height: dragStartOffset.height + value.translation.height)
+            }.onEnded { _ in dragStartOffset = dragOffset })
             .zIndex(7)
         }
         .preferredColorScheme(.dark)
