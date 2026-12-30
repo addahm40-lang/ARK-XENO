@@ -112,6 +112,7 @@ struct ContentView: View {
     @State private var creatureNotes = ""
     @State private var savedCreatureNotes: [String] = []
     @State private var dragOffset = CGSize.zero
+    @State private var isARKMenuOpen = false
     @State private var openerSize = 54.0
     @State private var backgroundDim = 0.35
 
@@ -148,6 +149,41 @@ struct ContentView: View {
                 Text("ARK : XENO • Companion only • No game modification")
                     .font(.system(size: 10, weight: .medium)).foregroundStyle(.white.opacity(0.55))
             }.padding(.horizontal, 15).padding(.top, 8)
+
+            if isARKMenuOpen {
+                Color.black.opacity(backgroundDim)
+                    .ignoresSafeArea()
+                    .onTapGesture { withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) { isARKMenuOpen = false } }
+                    .zIndex(5)
+                arkOpenMenuPanel
+                    .padding(.trailing, 16)
+                    .padding(.bottom, max(openerSize + 28, 82))
+                    .scaleEffect(menuScale, anchor: .bottomTrailing)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .zIndex(6)
+            }
+
+            Button {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) { isARKMenuOpen.toggle() }
+            } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: isARKMenuOpen ? "xmark" : "gamecontroller.fill")
+                    if openerSize >= 58 { Text(isARKMenuOpen ? "CLOSE" : "ARK MENU").font(.system(size: 10, weight: .black)).tracking(0.5) }
+                }
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(.black)
+                .frame(width: openerSize, height: openerSize)
+                .background(accent.gradient)
+                .clipShape(Capsule())
+                .overlay(Capsule().stroke(.white.opacity(0.55), lineWidth: 1))
+                .shadow(color: .black.opacity(0.45), radius: 12, y: 5)
+            }
+            .buttonStyle(.plain)
+            .padding(.trailing, 18)
+            .padding(.bottom, 18)
+            .offset(dragOffset)
+            .gesture(DragGesture().onChanged { value in dragOffset = value.translation }.onEnded { value in dragOffset = value.translation })
+            .zIndex(7)
         }
         .preferredColorScheme(.dark)
         .onAppear { loadPrivateProfiles(); loadCompanionData() }
@@ -175,6 +211,53 @@ struct ContentView: View {
             }
         }
         .sheet(item: $shareItem) { item in ActivityView(activityItems: [item.url]) }
+    }
+
+    private var arkOpenMenuPanel: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("ARK : XENO").font(.headline.bold()).foregroundStyle(accent)
+                    Text("QUICK MENU").font(.system(size: 9, weight: .black)).tracking(1.5).foregroundStyle(.white.opacity(0.55))
+                }
+                Spacer()
+                Button { withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) { isARKMenuOpen = false } } label: {
+                    Image(systemName: "xmark.circle.fill").font(.title3).foregroundStyle(.white.opacity(0.7))
+                }.buttonStyle(.plain)
+            }
+            Rectangle().fill(.white.opacity(0.12)).frame(height: 1)
+            quickMenuButton("Server & Join Profile", icon: "server.rack", destination: .server)
+            quickMenuButton("JSON Trigger Builder", icon: "curlybraces", destination: .builder)
+            quickMenuButton("Materials Planner", icon: "shippingbox.fill", destination: .materials)
+            quickMenuButton("View & Time Preview", icon: "scope", destination: .view)
+            quickMenuButton("Creature Notes", icon: "binoculars.fill", destination: .spyglass)
+            Text("Opens XENO companion screens only. It does not launch or control the ARK game.")
+                .font(.system(size: 10)).foregroundStyle(.white.opacity(0.55)).fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 2)
+        }
+        .padding(14)
+        .frame(width: 252, alignment: .leading)
+        .background(Color(red: 0.07, green: 0.11, blue: 0.09).opacity(0.98))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(accent.opacity(0.55), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .shadow(color: .black.opacity(0.5), radius: 18, y: 8)
+    }
+
+    private func quickMenuButton(_ title: String, icon: String, destination: XenoTab) -> some View {
+        Button {
+            tab = destination
+            status = ""
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) { isARKMenuOpen = false }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: icon).font(.system(size: 14, weight: .semibold)).foregroundStyle(accent).frame(width: 20)
+                Text(title).font(.caption.bold()).foregroundStyle(.white)
+                Spacer()
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.4))
+            }
+            .padding(.vertical, 9)
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
     }
 
     private var header: some View {
